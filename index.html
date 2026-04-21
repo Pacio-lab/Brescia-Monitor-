@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BRESCIA MONITOR — Cultural Intelligence Feed</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400&family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+
+<style>
+  :root {
+    --bg: #0a0b0d;
+    --panel: #101216;
+    --panel-2: #14171c;
+    --border: #1d2127;
+    --border-2: #262b32;
+    --text: #d4d8db;
+    --text-dim: #6b7178;
+    --text-faded: #3f454c;
+    --azzurro: #4d8ed4;       /* azzurro Brescia */
+    --azzurro-glow: #4d8ed4aa;
+    --oro: #d4a017;           /* leonessa bresciana */
+    --oro-soft: #b8881a;
+    --rosso: #e84545;
+    --verde: #4ade80;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* Subtle grid background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(77, 142, 212, 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(77, 142, 212, 0.025) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at 70% 0%, rgba(77, 142, 212, 0.08), transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* === TOP BAR === */
+  .topbar {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,11,13,0.85);
+    backdrop-filter: blur(8px);
+  }
+  .brand {
+    display: flex; align-items: baseline; gap: 14px;
+  }
+  .brand-mark {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text);
+  }
+  .brand-mark .leo { color: var(--oro); font-style: italic; }
+  .brand-tag {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.25em;
+    color: var(--text-dim);
+  }
+  .brand-version {
+    font-size: 9px;
+    color: var(--oro);
+    border: 1px solid var(--oro-soft);
+    padding: 1px 5px;
+    border-radius: 2px;
+    letter-spacing: 0.15em;
+  }
+  .topbar-right {
+    display: flex; align-items: center; gap: 18px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+  }
+  .live-badge {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--verde);
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--verde);
+    box-shadow: 0 0 8px var(--verde);
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  #clock { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+
+  /* === SECTION TABS === */
+  .sections {
+    position: relative; z-index: 10;
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    background: var(--panel);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sections::-webkit-scrollbar { display: none; }
+  .sec-tab {
+    font-family: inherit;
+    background: none; border: none; color: var(--text-dim);
+    padding: 10px 14px;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: color .15s, border-color .15s;
+  }
+  .sec-tab:hover { color: var(--text); }
+  .sec-tab.active { color: var(--oro); border-bottom-color: var(--oro); }
+  .sec-tab .num { color: var(--text-faded); margin-right: 6px; }
+  .sec-tab.active .num { color: var(--oro-soft); }
+
+  /* === MAIN GRID === */
+  main {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-columns: 320px 1fr 320px;
+    grid-template-rows: auto 1fr auto;
+    gap: 1px;
+    background: var(--border);
+    height: calc(100vh - 75px);
+    min-height: 600px;
+  }
+  .panel {
+    background: var(--panel);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+  .panel-head .title {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--text);
+  }
+  .panel-head .title::before {
+    content: '';
+    display: inline-block;
+    width: 6px; height: 6px;
+    background: var(--azzurro);
+    box-shadow: 0 0 6px var(--azzurro-glow);
+  }
+  .panel-head .meta {
+    color: var(--text-faded);
+    font-size: 9px;
+  }
+  .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-2) transparent;
+  }
+  .panel-body::-webkit-scrollbar { width: 6px; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--border-2); }
+
+  /* === WIRE (feed news) === */
+  .wire-panel { grid-column: 1; grid-row: 1 / 4; }
+  .wire-list { padding: 4px 0; }
+  .wire-item {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background .15s;
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  .wire-item:hover { background: var(--panel-2); }
+  .wire-item-meta {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-faded);
+    margin-bottom: 5px;
+  }
+  .wire-item-meta .src { color: var(--azzurro); }
+  .wire-item-meta .time { margin-left: auto; }
+  .wire-item-title {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text);
+    font-weight: 400;
+  }
+  .wire-item.fresh .wire-item-meta::before {
+    content: '●';
+    color: var(--rosso);
+    margin-right: 4px;
+    animation: pulse 1.4s infinite;
+  }
+
+  .wire-loading {
+    padding: 20px 14px;
+    color: var(--text-faded);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+  }
+  .wire-loading::before {
+    content: '> ';
+    color: var(--verde);
+  }
+  .wire-loading.error::before { color: var(--rosso); }
+
+  /* === MAP === */
+  .map-panel { grid-column: 2; grid-row: 1 / 3; }
+  #map {
+    flex: 1;
+    background: #0a0b0d;
+  }
+  /* Leaflet dark overrides */
+  .leaflet-container {
+    background: #0a0b0d !important;
+    font-family: 'JetBrains Mono', monospace !important;
+  }
+  .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.5); }
+  .leaflet-control-attribution {
+    background: rgba(10,11,13,0.8) !important;
+    color: var(--text-faded) !important;
+    font-size: 9px !important;
+  }
+  .leaflet-control-attribution a { color: var(--text-dim) !important; }
+  .leaflet-control-zoom a {
+    background: var(--panel) !important;
+    color: var(--text) !important;
+    border-color: var(--border-2) !important;
+  }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+    background: var(--panel-2) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border-2) !important;
+    border-radius: 2px !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6) !important;
+  }
+  .leaflet-popup-content {
+    margin: 10px 14px !important;
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 11px !important;
+  }
+  .leaflet-popup-content b {
+    font-family: 'Bodoni Moda', serif;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--oro);
+    display: block;
+    margin-bottom: 4px;
+  }
+  .leaflet-popup-content .poptype {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--azzurro);
+  }
+  .leaflet-popup-close-button { color: var(--text-dim) !important; }
+
+  .poi-marker {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 2px solid;
+    box-shadow: 0 0 10px currentColor;
+  }
+  .poi-museo    { background: var(--oro);      color: var(--oro);     border-color: #fff8; }
+  .poi-teatro   { background: var(--rosso);    color: var(--rosso);   border-color: #fff8; }
+  .poi-chiesa   { background: var(--azzurro);  color: var(--azzurro); border-color: #fff8; }
+  .poi-castello { background: #c084fc;         color: #c084fc;        border-color: #fff8; }
+  .poi-altro    { background: var(--verde);    color: var(--verde);   border-color: #fff8; }
+
+  .map-overlay {
+    position: absolute;
+    z-index: 500;
+    background: rgba(16, 18, 22, 0.92);
+    border: 1px solid var(--border-2);
+    backdrop-filter: blur(6px);
+    padding: 10px 12px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .map-legend {
+    bottom: 14px;
+    left: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .map-legend-row { display: flex; align-items: center; gap: 8px; color: var(--text-dim); }
+  .map-legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .map-counter {
+    top: 14px; right: 14px;
+    color: var(--text);
+  }
+  .map-counter .num {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--oro);
+    display: block;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .map-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+  }
+
+  /* === METEO === */
+  .meteo-panel { grid-column: 3; grid-row: 1; }
+  .meteo-body { padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
+  .meteo-temp {
+    display: flex; align-items: baseline; gap: 6px;
+  }
+  .meteo-temp .val {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 56px;
+    font-weight: 400;
+    color: var(--text);
+    line-height: 0.9;
+    font-variant-numeric: tabular-nums;
+  }
+  .meteo-temp .unit { color: var(--azzurro); font-size: 16px; }
+  .meteo-cond {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--oro);
+  }
+  .meteo-loc {
+    font-size: 10px;
+    color: var(--text-faded);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .meteo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border-2);
+  }
+  .meteo-cell {
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .meteo-cell .lbl {
+    font-size: 9px;
+    color: var(--text-faded);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .meteo-cell .v {
+    font-size: 14px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .meteo-cell .v .u { color: var(--text-dim); font-size: 11px; }
+
+  /* === PATRIMONIO (stats) === */
+  .stats-panel { grid-column: 3; grid-row: 2; }
+  .stats-body { padding: 6px 0; }
+  .stat-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-row:last-child { border-bottom: 0; }
+  .stat-row .lbl {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+  }
+  .stat-row .num {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--oro);
+    font-variant-numeric: tabular-nums;
+    transition: color .3s;
+  }
+  .stat-row.updating .num { color: var(--verde); }
+
+  /* === AGENDA (bottom strip) === */
+  .agenda-panel {
+    grid-column: 2 / 4;
+    grid-row: 3;
+    flex-direction: row;
+  }
+  .agenda-panel .panel-head {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    border-bottom: none;
+    border-right: 1px solid var(--border);
+    padding: 14px 8px;
+  }
+  .agenda-track {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    height: 110px;
+  }
+  .agenda-scroll {
+    display: flex;
+    gap: 1px;
+    height: 100%;
+    animation: scrollLeft 80s linear infinite;
+    width: max-content;
+  }
+  .agenda-panel:hover .agenda-scroll { animation-play-state: paused; }
+  @keyframes scrollLeft {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+  .agenda-card {
+    width: 240px;
+    padding: 14px 16px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    flex-shrink: 0;
+  }
+  .agenda-card .when {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--azzurro);
+    margin-bottom: 4px;
+  }
+  .agenda-card .what {
+    font-family: 'Bodoni Moda', serif;
+    font-size: 16px;
+    color: var(--text);
+    line-height: 1.25;
+    margin-bottom: auto;
+  }
+  .agenda-card .where {
+    font-size: 10px;
+    color: var(--text-faded);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  /* Mobile */
+  @media (max-width: 980px) {
+    main {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto;
+      height: auto;
+    }
+    .wire-panel, .map-panel, .meteo-panel, .stats-panel, .agenda-panel {
+      grid-column: 1; grid-row: auto;
+    }
+    .wire-panel { max-height: 400px; }
+    .map-wrap, #map { min-height: 400px; }
+    .agenda-panel { flex-direction: column; }
+    .agenda-panel .panel-head {
+      writing-mode: horizontal-tb;
+      transform: none;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+    }
+  }
+
+  /* footer scan line */
+  .scan {
+    position: fixed; left: 0; right: 0; top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--azzurro), transparent);
+    opacity: 0.4;
+    z-index: 999;
+    pointer-events: none;
+    animation: scanY 8s linear infinite;
+  }
+  @keyframes scanY {
+    0% { transform: translateY(0); opacity: 0; }
+    10% { opacity: 0.4; }
+    90% { opacity: 0.4; }
+    100% { transform: translateY(100vh); opacity: 0; }
+  }
+</style>
+
+</head>
+<body>
+
+<div class="scan"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">Brescia <span class="leo">Monitor</span></div>
+    <div class="brand-tag">Cultural Intelligence Feed</div>
+    <div class="brand-version">v1.0 BETA</div>
+  </div>
+  <div class="topbar-right">
+    <div id="status" class="live-badge"><span class="live-dot"></span> LIVE</div>
+    <div id="clock">--:--:--</div>
+  </div>
+</header>
+
+<nav class="sections">
+  <button class="sec-tab active"><span class="num">01</span>WIRE</button>
+  <button class="sec-tab"><span class="num">02</span>MAPPA</button>
+  <button class="sec-tab"><span class="num">03</span>METEO</button>
+  <button class="sec-tab"><span class="num">04</span>PATRIMONIO</button>
+  <button class="sec-tab"><span class="num">05</span>AGENDA</button>
+  <button class="sec-tab"><span class="num">06</span>ARCHIVIO</button>
+  <button class="sec-tab"><span class="num">07</span>SUPPORT</button>
+</nav>
+
+<main>
+
+  <!-- WIRE -->
+
+  <section class="panel wire-panel">
+    <div class="panel-head">
+      <div class="title">THE WIRE</div>
+      <div class="meta" id="wire-count">— FEED</div>
+    </div>
+    <div class="panel-body">
+      <div class="wire-list" id="wire-list">
+        <div class="wire-loading">init :: connecting to news feeds...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAP -->
+
+  <section class="panel map-panel">
+    <div class="panel-head">
+      <div class="title">MAPPA / Patrimonio Culturale</div>
+      <div class="meta">SRC · WIKIDATA · OSM</div>
+    </div>
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="map-overlay map-counter">
+        <span class="num" id="poi-count">—</span>
+        <span style="color:var(--text-dim)">SITI</span>
+      </div>
+      <div class="map-overlay map-legend">
+        <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--oro)"></span> Musei</div>
+        <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--rosso)"></span> Teatri</div>
+        <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--azzurro)"></span> Chiese</div>
+        <div class="map-legend-row"><span class="map-legend-dot" style="background:#c084fc"></span> Castelli</div>
+        <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--verde)"></span> Altro</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- METEO -->
+
+  <section class="panel meteo-panel">
+    <div class="panel-head">
+      <div class="title">METEO</div>
+      <div class="meta">OPEN-METEO</div>
+    </div>
+    <div class="meteo-body" id="meteo-body">
+      <div class="meteo-loc">Brescia · 45.54° N · 10.21° E</div>
+      <div class="meteo-temp">
+        <span class="val" id="met-temp">—</span><span class="unit">°C</span>
+      </div>
+      <div class="meteo-cond" id="met-cond">caricamento condizioni…</div>
+      <div class="meteo-grid">
+        <div class="meteo-cell"><span class="lbl">Vento</span><span class="v"><span id="met-wind">—</span> <span class="u">km/h</span></span></div>
+        <div class="meteo-cell"><span class="lbl">Umidità</span><span class="v"><span id="met-hum">—</span> <span class="u">%</span></span></div>
+        <div class="meteo-cell"><span class="lbl">Pressione</span><span class="v"><span id="met-pres">—</span> <span class="u">hPa</span></span></div>
+        <div class="meteo-cell"><span class="lbl">Vis. cielo</span><span class="v"><span id="met-cloud">—</span> <span class="u">% nubi</span></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+
+  <section class="panel stats-panel">
+    <div class="panel-head">
+      <div class="title">PATRIMONIO</div>
+      <div class="meta">LIVE COUNT</div>
+    </div>
+    <div class="stats-body" id="stats-body">
+      <div class="stat-row" data-key="musei">    <span class="lbl">Musei</span>     <span class="num">—</span></div>
+      <div class="stat-row" data-key="teatri">   <span class="lbl">Teatri</span>    <span class="num">—</span></div>
+      <div class="stat-row" data-key="chiese">   <span class="lbl">Chiese</span>    <span class="num">—</span></div>
+      <div class="stat-row" data-key="castelli"> <span class="lbl">Castelli</span>  <span class="num">—</span></div>
+      <div class="stat-row" data-key="biblio">   <span class="lbl">Biblioteche</span><span class="num">—</span></div>
+      <div class="stat-row" data-key="totale">   <span class="lbl">TOTALE SITI</span><span class="num">—</span></div>
+    </div>
+  </section>
+
+  <!-- AGENDA -->
+
+  <section class="panel agenda-panel">
+    <div class="panel-head">
+      <div class="title">AGENDA</div>
+    </div>
+    <div class="agenda-track">
+      <div class="agenda-scroll" id="agenda-scroll">
+        <div class="agenda-card"><div class="when">Loading…</div><div class="what">Recupero eventi in corso</div></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<script>
+/* ============================================================
+   BRESCIA MONITOR — main script
+   Sources:
+   · Wikidata SPARQL  (cultural sites, no key, CORS ok)
+   · Open-Meteo       (weather, no key, CORS ok)
+   · RSS via proxy    (Brescia local news, free)
+   ============================================================ */
+
+const BRESCIA = { lat: 45.5416, lon: 10.2118, qid: 'Q6221' };
+
+/* ---------- LIVE CLOCK ---------- */
+function tickClock() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  document.getElementById('clock').textContent =
+    `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} CET`;
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ---------- TAB ACTIVE STATE (cosmetic) ---------- */
+document.querySelectorAll('.sec-tab').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.sec-tab').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    // scroll to relevant panel
+    const map = { '01':'.wire-panel', '02':'.map-panel', '03':'.meteo-panel',
+                  '04':'.stats-panel', '05':'.agenda-panel' };
+    const num = b.querySelector('.num').textContent;
+    const sel = map[num];
+    if (sel) document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+
+/* ---------- METEO (Open-Meteo) ---------- */
+const WMO = {
+  0:'Sereno', 1:'Prevalentemente sereno', 2:'Parzialmente nuvoloso', 3:'Coperto',
+  45:'Nebbia', 48:'Nebbia con brina',
+  51:'Pioviggine leggera', 53:'Pioviggine', 55:'Pioviggine intensa',
+  61:'Pioggia debole', 63:'Pioggia', 65:'Pioggia forte',
+  71:'Neve debole', 73:'Neve', 75:'Neve intensa', 77:'Granuli di neve',
+  80:'Rovesci', 81:'Rovesci forti', 82:'Rovesci violenti',
+  85:'Rovesci nevosi', 86:'Forti rovesci nevosi',
+  95:'Temporale', 96:'Temporale con grandine', 99:'Forte temporale con grandine'
+};
+async function loadMeteo() {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${BRESCIA.lat}&longitude=${BRESCIA.lon}` +
+      `&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,surface_pressure,cloud_cover` +
+      `&timezone=Europe%2FRome`;
+    const r = await fetch(url);
+    const d = await r.json();
+    const c = d.current;
+    document.getElementById('met-temp').textContent = Math.round(c.temperature_2m);
+    document.getElementById('met-cond').textContent = WMO[c.weather_code] || `Codice ${c.weather_code}`;
+    document.getElementById('met-wind').textContent = Math.round(c.wind_speed_10m);
+    document.getElementById('met-hum').textContent  = Math.round(c.relative_humidity_2m);
+    document.getElementById('met-pres').textContent = Math.round(c.surface_pressure);
+    document.getElementById('met-cloud').textContent = Math.round(c.cloud_cover);
+  } catch (e) {
+    document.getElementById('met-cond').textContent = 'Feed meteo non disponibile';
+    console.error(e);
+  }
+}
+loadMeteo();
+setInterval(loadMeteo, 5 * 60 * 1000); // refresh every 5 min
+
+/* ---------- WIKIDATA: cultural POIs in Brescia ---------- */
+const SPARQL = `
+SELECT DISTINCT ?item ?itemLabel ?type ?lat ?lon ?descr WHERE {
+  ?item wdt:P131* wd:${BRESCIA.qid};
+        wdt:P625 ?coord.
+  {
+    ?item wdt:P31/wdt:P279* wd:Q33506.
+    BIND("museo" AS ?type)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q24354.
+    BIND("teatro" AS ?type)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q16970.
+    BIND("chiesa" AS ?type)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q23413.
+    BIND("castello" AS ?type)
+  } UNION {
+    ?item wdt:P31/wdt:P279* wd:Q7075.
+    BIND("biblioteca" AS ?type)
+  }
+  BIND(geof:latitude(?coord)  AS ?lat)
+  BIND(geof:longitude(?coord) AS ?lon)
+  OPTIONAL { ?item schema:description ?descr . FILTER(LANG(?descr) = "it") }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "it,en". }
+}
+LIMIT 500
+`;
+
+async function loadWikidataPOIs(map) {
+  try {
+    const url = 'https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(SPARQL);
+    const r = await fetch(url, { headers: { 'Accept': 'application/sparql-results+json' } });
+    const data = await r.json();
+    const rows = data.results.bindings;
+
+    const counts = { musei:0, teatri:0, chiese:0, castelli:0, biblio:0 };
+    const labelToCount = {
+      'museo': 'musei', 'teatro': 'teatri', 'chiesa': 'chiese',
+      'castello': 'castelli', 'biblioteca': 'biblio'
+    };
+
+    rows.forEach(row => {
+      const t = row.type.value;
+      const k = labelToCount[t];
+      if (k) counts[k]++;
+      const lat = parseFloat(row.lat.value);
+      const lon = parseFloat(row.lon.value);
+      const name = row.itemLabel?.value || '???';
+      const descr = row.descr?.value || '';
+
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="poi-marker poi-${t}"></div>`,
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+      });
+      L.marker([lat, lon], { icon }).addTo(map)
+        .bindPopup(`<div class="poptype">${t.toUpperCase()}</div><b>${name}</b>${descr ? `<div style="color:#9aa0a6;margin-top:3px">${descr}</div>` : ''}`);
+    });
+
+    // animate counters
+    const total = Object.values(counts).reduce((a,b)=>a+b, 0);
+    document.getElementById('poi-count').textContent = total;
+    animateStat('musei', counts.musei);
+    animateStat('teatri', counts.teatri);
+    animateStat('chiese', counts.chiese);
+    animateStat('castelli', counts.castelli);
+    animateStat('biblio', counts.biblio);
+    animateStat('totale', total);
+  } catch (e) {
+    console.error('Wikidata error', e);
+    document.getElementById('poi-count').textContent = '!!';
+  }
+}
+
+function animateStat(key, target) {
+  const row = document.querySelector(`.stat-row[data-key="${key}"]`);
+  if (!row) return;
+  const el = row.querySelector('.num');
+  row.classList.add('updating');
+  let cur = 0;
+  const step = Math.max(1, Math.floor(target / 25));
+  const iv = setInterval(() => {
+    cur += step;
+    if (cur >= target) { cur = target; clearInterval(iv); setTimeout(()=>row.classList.remove('updating'), 400); }
+    el.textContent = cur;
+  }, 30);
+}
+
+/* ---------- LEAFLET MAP ---------- */
+const map = L.map('map', { zoomControl: true, attributionControl: true })
+  .setView([BRESCIA.lat, BRESCIA.lon], 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap · Wikidata',
+  maxZoom: 19
+}).addTo(map);
+loadWikidataPOIs(map);
+
+/* ---------- WIRE: news feed via CORS proxy ---------- */
+/* Fonti RSS bresciane. Se una fallisce, le altre coprono. */
+const FEEDS = [
+  { src: 'BresciaToday',     url: 'https://www.bresciatoday.it/rss/' },
+  { src: 'Brescia News',     url: 'https://news.google.com/rss/search?q=Brescia+cultura&hl=it&gl=IT&ceid=IT:it' },
+  { src: 'Eventi Lombardia', url: 'https://news.google.com/rss/search?q=Brescia+eventi+OR+mostra+OR+concerto&hl=it&gl=IT&ceid=IT:it' },
+];
+const PROXY = u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`;
+
+async function loadWire() {
+  const list = document.getElementById('wire-list');
+  list.innerHTML = '<div class="wire-loading">scanning sources…</div>';
+
+  const items = [];
+  for (const f of FEEDS) {
+    try {
+      const r = await fetch(PROXY(f.url));
+      if (!r.ok) continue;
+      const text = await r.text();
+      const xml = new DOMParser().parseFromString(text, 'text/xml');
+      const its = xml.querySelectorAll('item');
+      its.forEach(it => {
+        items.push({
+          src: f.src,
+          title: it.querySelector('title')?.textContent?.trim() || '',
+          link:  it.querySelector('link')?.textContent?.trim()  || '#',
+          date:  new Date(it.querySelector('pubDate')?.textContent || Date.now())
+        });
+      });
+    } catch (e) { console.warn('feed fail', f.src, e); }
+  }
+
+  if (!items.length) {
+    list.innerHTML = '<div class="wire-loading error">feed offline · attivare proxy CORS o aggiornare le fonti</div>';
+    return;
+  }
+
+  // Clean up Google News title format ("Title - Source")
+  items.forEach(it => {
+    if (it.src.includes('Google') || it.src.includes('Brescia News') || it.src.includes('Eventi')) {
+      const parts = it.title.split(' - ');
+      if (parts.length > 1) {
+        it.realSrc = parts.pop();
+        it.title = parts.join(' - ');
+      }
+    }
+  });
+
+  items.sort((a, b) => b.date - a.date);
+  const top = items.slice(0, 40);
+
+  document.getElementById('wire-count').textContent = `${top.length} ITEMS`;
+
+  const now = Date.now();
+  list.innerHTML = top.map((it, i) => {
+    const ageMin = Math.round((now - it.date.getTime()) / 60000);
+    const fresh = ageMin < 120;
+    const ageStr = ageMin < 60 ? `${ageMin}m` :
+                   ageMin < 1440 ? `${Math.round(ageMin/60)}h` :
+                   `${Math.round(ageMin/1440)}g`;
+    const src = it.realSrc || it.src;
+    return `
+      <a class="wire-item ${fresh ? 'fresh' : ''}" href="${it.link}" target="_blank" rel="noopener">
+        <div class="wire-item-meta">
+          <span class="src">${src}</span>
+          <span class="time">−${ageStr}</span>
+        </div>
+        <div class="wire-item-title">${it.title}</div>
+      </a>
+    `;
+  }).join('');
+
+  // Build agenda from titles that look like events
+  buildAgenda(top);
+}
+loadWire();
+setInterval(loadWire, 10 * 60 * 1000); // every 10 min
+
+/* ---------- AGENDA: pick event-like items ---------- */
+function buildAgenda(items) {
+  const eventWords = /mostra|concerto|festival|spettacolo|evento|rassegna|presentazione|inaugur|teatro|opera|musical|conferenza|reading|incontro/i;
+  const events = items.filter(it => eventWords.test(it.title)).slice(0, 12);
+
+  if (!events.length) return;
+
+  const cards = events.map(ev => {
+    const d = ev.date;
+    const days = ['DOM','LUN','MAR','MER','GIO','VEN','SAB'];
+    const months = ['GEN','FEB','MAR','APR','MAG','GIU','LUG','AGO','SET','OTT','NOV','DIC'];
+    const when = `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]}`;
+    return `
+      <div class="agenda-card">
+        <div class="when">${when}</div>
+        <div class="what">${ev.title}</div>
+        <div class="where">${ev.realSrc || ev.src}</div>
+      </div>
+    `;
+  }).join('');
+
+  // duplicate for seamless scroll
+  document.getElementById('agenda-scroll').innerHTML = cards + cards;
+}
+
+</script>
+
+</body>
+</html>
